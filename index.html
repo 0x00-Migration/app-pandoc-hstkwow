@@ -1,22 +1,181 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="color-scheme" content="light dark" />
-    <title>My App</title>
-    <style>
-      :root { color-scheme: light dark }
-      body { margin: 0; padding: 32px; font: 15px/1.5 system-ui, sans-serif; color: #1f1d26; background: #f6f5fa }
-      h1 { margin: 0 0 8px; font-size: 22px }
-      @media (prefers-color-scheme: dark) {
-        body { color: #e8e6f0; background: #1f1d26 }
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pandoc 文档转换</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --background: #f3f5f1;
+      --surface: #fff;
+      --inset: #f5f7f4;
+      --text: #182520;
+      --muted: #4b5e54;
+      --line: #d3ded6;
+      --accent: #176447;
+      --accent-hover: #104e38;
+      --focus: #188363;
+      --working-text: #174b79;
+      --working-bg: #edf5fc;
+      --success-text: #15533c;
+      --success-bg: #edf8f0;
+      --warning-text: #714908;
+      --warning-bg: #fff5db;
+      --error-text: #8a2630;
+      --error-bg: #fff1f1;
+      color: var(--text);
+      background: var(--background);
+      font: 15px/1.55 system-ui, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #151d19;
+        --surface: #1d2822;
+        --inset: #26332c;
+        --text: #eef6f1;
+        --muted: #b1c6b8;
+        --line: #405448;
+        --accent: #267754;
+        --accent-hover: #1d6245;
+        --focus: #82d0af;
+        --working-text: #c1dffd;
+        --working-bg: #233747;
+        --success-text: #b8ead0;
+        --success-bg: #233e30;
+        --warning-text: #fbe0a2;
+        --warning-bg: #493a20;
+        --error-text: #ffcdd0;
+        --error-bg: #44292c;
       }
-    </style>
-  </head>
-  <body>
-    <h1>My App</h1>
-    <p data-i18n="intro"></p>
-    <p id="status"></p>
-    <script type="module" src="./src/main.js"></script>
-  </body>
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { width: min(100%, 39rem); margin-inline: auto; padding: clamp(1rem, 4vw, 1.6rem); }
+    header { margin-block-end: 1rem; }
+    h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.25rem); line-height: 1.2; }
+    h2 { margin: 0; font-size: 1rem; }
+    p { margin: 0; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: .85rem; }
+    .field, .toolbar { padding: 1rem 1.2rem; }
+    .field + .field, .toolbar { border-block-start: 1px solid var(--line); }
+    .field { display: grid; gap: .5rem; }
+    #drop-zone {
+      padding: .75rem;
+      border: 1px dashed var(--line);
+      border-radius: .55rem;
+      background: var(--inset);
+    }
+    #drop-zone.dragging { border-color: var(--focus); outline: 1px solid var(--focus); }
+    #drop-zone #files { max-height: 8rem; overflow: auto; }
+    .label { font-weight: 650; }
+    .source-heading, .result-heading, .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .6rem;
+    }
+    .toolbar { justify-content: flex-start; }
+    select, button { color: inherit; font: inherit; }
+    select, button {
+      min-height: 2.45rem;
+      padding: .4rem .7rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--surface);
+    }
+    select { width: min(100%, 21rem); }
+    button { cursor: pointer; }
+    button:hover:enabled { background: var(--inset); }
+    button:disabled { cursor: default; opacity: .55; }
+    :is(button, select, a):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .primary { color: white; background: var(--accent); border-color: var(--accent); font-weight: 650; }
+    .primary:hover:enabled { background: var(--accent-hover); }
+    .hint, #output-meta { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+    #files { margin: 0; padding-inline-start: 1.9rem; padding-inline-end: .55rem; }
+    #files li { padding: .35rem .2rem; overflow-wrap: anywhere; }
+    #files li + li { border-block-start: 1px solid var(--line); }
+    #files button { min-height: 1.85rem; margin-inline-start: .65rem; padding: .15rem .5rem; font-size: .85rem; }
+    #feedback { margin-block-start: .85rem; }
+    #status { overflow-wrap: anywhere; }
+    #status-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block-start: .65rem; }
+    #status[data-state="warning"] { color: var(--warning-text); background: var(--warning-bg); }
+    #status[data-state] { padding: .65rem .85rem; border-radius: .55rem; }
+    #status[data-state="working"] { color: var(--working-text); background: var(--working-bg); }
+    #status[data-state="success"] { color: var(--success-text); background: var(--success-bg); }
+    #status[data-state="error"] { color: var(--error-text); background: var(--error-bg); }
+    #result { margin-block-start: 1rem; }
+    .result-heading { padding: 1rem 1.2rem; }
+    .result-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+    .result-heading h2 { margin-block-end: .12rem; }
+    #preview-panel { border-block-start: 1px solid var(--line); }
+    #preview-panel summary { padding: .65rem 1.2rem; color: var(--muted); cursor: pointer; }
+    #preview-panel summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+    #preview { padding: 0 1.2rem .85rem; overflow-wrap: anywhere; }
+    #preview:empty { display: none; }
+    #preview img { max-width: 100%; height: auto; }
+    #preview p { margin-block: .65em; }
+    #preview a { color: var(--focus); }
+    pre { white-space: pre-wrap; margin: 0; background: var(--inset); padding: .7rem; border-radius: .35rem; }
+    #preview table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid var(--line); padding: .25rem .4rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Pandoc 文档转换</h1></header>
+    <form class="card">
+      <div class="field">
+        <label class="label" for="target">转换方式</label>
+        <select id="target">
+          <option value="docx">Markdown 转 Word</option>
+          <option value="markdown">Word 转 Markdown</option>
+          <option value="html">Markdown 转带目录的 HTML</option>
+          <option value="epub">合并 Markdown 为 EPUB</option>
+        </select>
+      </div>
+      <div class="field">
+        <h2>输入文档</h2>
+        <div id="drop-zone" class="field" role="group" aria-label="文件拖放区">
+          <div class="source-heading">
+            <p class="hint" id="source-hint">拖入 1 份 Markdown 文件（.md、.markdown）</p>
+            <button id="pick" type="button">选择 Markdown 文件</button>
+          </div>
+          <ol id="files" aria-label="已选文档和转换顺序" hidden></ol>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button id="convert" class="primary" disabled>开始转换</button>
+      </div>
+    </form>
+    <div id="feedback">
+      <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div id="status-actions" hidden>
+        <button id="pick-folder" class="primary" type="button">选择 Markdown 所在文件夹</button>
+        <button id="skip-images" type="button">跳过缺失插图</button>
+      </div>
+    </div>
+    <section id="result" class="card" hidden aria-labelledby="result-title">
+      <div class="result-heading">
+        <div>
+          <h2 id="result-title">转换结果</h2>
+          <p id="output-meta"></p>
+        </div>
+        <div class="result-actions">
+          <button id="save" class="primary" type="button">保存结果</button>
+          <button id="save-bundle" type="button" hidden>保存 Markdown 和图片（ZIP）</button>
+        </div>
+      </div>
+      <details id="preview-panel" hidden>
+        <summary>预览内容</summary>
+        <div id="preview" tabindex="0" role="region" aria-label="转换内容预览"></div>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
 </html>
