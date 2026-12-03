@@ -19,10 +19,11 @@ Bun 后端接收应用页面同源的 `POST /api/convert`。在 Dopame 中，逻
 
 ## Mac 开发
 
-安装 Bun 1.4+、macOS 版 Pandoc、Typst（Mac 可运行 `brew install typst` 来调试 PDF 导出），以及 [acdev 1.2.3](https://docs.dopame.ai/zh/start/install/)。已有旧版 acdev 时，可用官方安装器指定版本：
+安装 Bun 1.4+、macOS 版 Pandoc、Typst（Mac 可运行 `brew install typst` 来调试 PDF 导出），以及 [acdev 1.2.3](https://docs.dopame.ai/zh/start/install/)。需要安装本项目固定的 acdev 版本时，在仓库根目录运行：
 
 ```sh
-curl -fsSL https://pkgs.dopame.ai/acdev/install.sh | sh -s -- --version 1.2.3
+bash scripts/install-acdev.sh
+export PATH="$HOME/.acdev/bin:$PATH"
 ```
 
 在仓库根目录运行：
