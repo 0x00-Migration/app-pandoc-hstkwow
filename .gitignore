@@ -2,3 +2,5 @@ node_modules/
 .acde/
 
 /src/vendor/pandoc
+/src/vendor/pdf/fonts/
+/src/vendor/pdf/typst

@@ -101,7 +101,18 @@ try {
   assert.match(epubContents, /第一章[\s\S]*第二章/);
   assert.match(epubContents, /media\/[^"]+\.png/);
 
-  console.log("Passed DOCX, Markdown, HTML preview output, and EPUB smoke checks.");
+  missing.set("target", "pdf");
+  const skippedPdf = await backend.fetch(new Request("http://acde.local/api/convert", { method: "POST", body: missing }));
+  assert.ok(skippedPdf.ok, await skippedPdf.clone().text());
+  assert.equal(skippedPdf.headers.get("X-Pandoc-Missing-Images"), "1");
+
+  const pdfResponse = await convert("pdf", [chapter], [image]);
+  assert.equal(pdfResponse.headers.get("Content-Type"), "application/pdf");
+  const pdf = new TextDecoder().decode(await pdfResponse.arrayBuffer());
+  assert.ok(pdf.startsWith("%PDF-") && pdf.trimEnd().endsWith("%%EOF"));
+  assert.match(pdf, /\/Subtype\s*\/Image/);
+
+  console.log("Passed DOCX, Markdown, HTML preview output, EPUB, ZIP, and PDF smoke checks.");
 } finally {
   await rm(directory, { recursive: true, force: true });
 }

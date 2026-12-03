@@ -19,7 +19,7 @@ Bun 后端接收应用页面同源的 `POST /api/convert`。在 Dopame 中，逻
 
 ## Mac 开发
 
-安装 Bun 1.4+、macOS 版 Pandoc，以及 [acdev 1.2.3](https://docs.dopame.ai/zh/start/install/)。已有旧版 acdev 时，可用官方安装器指定版本：
+安装 Bun 1.4+、macOS 版 Pandoc、Typst（Mac 可运行 `brew install typst` 来调试 PDF 导出），以及 [acdev 1.2.3](https://docs.dopame.ai/zh/start/install/)。已有旧版 acdev 时，可用官方安装器指定版本：
 
 ```sh
 curl -fsSL https://pkgs.dopame.ai/acdev/install.sh | sh -s -- --version 1.2.3
@@ -43,6 +43,7 @@ acdev dev
 
 ## 新功能
 
+- **Markdown 转 PDF。** 选择「Markdown 转 PDF」，拖入一份含中文标题、表格或插图的 Markdown，转换后保存 `.pdf`，用 PDF 阅读器打开检查。引用本地图片时可授权读取 Markdown 所在文件夹。参赛包带 Typst 0.15.1 和思源黑体的 Noto Sans CJK SC 版，打开应用即可转换。
 - **Word 转 Markdown 时将文档和原图一起保存。** 转换一份带内嵌图片的 `.docx`，点击「保存 Markdown 和图片（ZIP）」。解压后打开包内的 `.md`，确认引用指向同包的 `media/` 文件夹，且图片正常显示。不含嵌入图片的 Word 文件只提供「保存 Markdown」。
 - **文件拖放和移除。** 在「输入文档」区域拖入文件，测试错误格式或数量时会提示原因；点文件旁的「移除」，确认它从待转换列表移除。合并 EPUB 时，可以移除选错的章节后补拖文件。
 - **按相对路径读取插图。** 直接选择 Markdown 文件。转换发现本地插图后，点击「选择 Markdown 所在文件夹」并选择 Markdown 所在的文件夹，应用会自动继续转换。转换时应用会根据相对路径读取该文件夹及其子文件夹中的 PNG、JPEG 或 GIF。例如文档中的 `figures/实验图.png` 会自动读取其同级的 `figures` 子文件夹。合并带图的 EPUB 时，选择同一文件夹里的 Markdown。应用会列出无法读取的引用，也可以选择跳过缺失图片继续转换。
@@ -86,4 +87,4 @@ acdev check --platform linux
 bash scripts/build-release.sh
 ```
 
-参赛包位于 `.acde/`。构建脚本校验 Linux x86_64 发布归档的 SHA-256，由 `backend.files` 打包二进制和许可证。也可把已下载的官方归档路径传给构建脚本。推送到赛事仓库后，GitHub Actions 会在 Linux 上用包里的 Pandoc 验证四项核心转换，并上传参赛包。
+参赛包位于 `.acde/`。构建脚本校验 Pandoc、Typst 发布归档和中文字体的 SHA-256，由 `backend.files` 将 Linux x86_64 二进制、中文字体、许可证一起打包。也可把已下载的官方归档路径传给构建脚本。推送到赛事仓库后，GitHub Actions 会在 Linux 上用包里的 Pandoc 验证四项核心转换和 PDF 导出，并上传参赛包。

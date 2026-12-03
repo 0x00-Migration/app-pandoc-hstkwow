@@ -37,7 +37,8 @@ export function documentInputError(format: string, files: readonly Pick<File, "n
     }
 
     const mode = format === "epub" ? "合并 Markdown 为 EPUB"
-      : format === "docx" ? "Markdown 转 Word" : "Markdown 转 HTML";
+      : format === "docx" ? "Markdown 转 Word"
+      : format === "pdf" ? "Markdown 转 PDF" : "Markdown 转 HTML";
     const hint = invalid.every(({ name }) => /\.docx$/i.test(name))
       ? "如果要将 Word 导出为 Markdown，请切换到「Word 转 Markdown」。"
       : "请选择扩展名为 .md 或 .markdown 的文件。";

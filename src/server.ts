@@ -1,10 +1,12 @@
 import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { zipSync } from "fflate";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { documentInputError, maxInputBytes } from "./document-input";
 
 const formats = new Map([
+  ["pdf", { from: "markdown", name: "document.pdf", type: "application/pdf", options: [] }],
   ["docx", { from: "markdown", name: "document.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", options: [] }],
   ["markdown", { from: "docx", name: "document.md", type: "text/plain; charset=utf-8", options: ["--wrap=none"] }],
   ["markdown-bundle", { from: "docx", name: "document.zip", type: "application/zip", options: ["--wrap=none"] }],
@@ -18,10 +20,15 @@ const executable = process.platform === "linux"
   ? join(import.meta.dir, "vendor/pandoc")
   : Bun.which("pandoc");
 
+const pdfVendor = join(import.meta.dir, "vendor/pdf");
+const typst = process.platform === "linux"
+  ? join(pdfVendor, "typst")
+  : Bun.which("typst") ?? join(homedir(), ".local/bin/typst");
+
 class ConversionError extends Error {}
 
-async function runPandoc(args: string[], directory: string) {
-  const child = Bun.spawn([executable!, "--sandbox", ...args], {
+async function runConverter(command: string[], directory: string, label: string) {
+  const child = Bun.spawn(command, {
     cwd: directory, stdout: "ignore", stderr: "pipe",
   });
   let timedOut = false;
@@ -32,11 +39,15 @@ async function runPandoc(args: string[], directory: string) {
 
   try {
     const [code, details] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-    if (timedOut) throw new ConversionError("Pandoc 转换超时。");
-    if (code !== 0) throw new ConversionError(details.trim() || "Pandoc 转换失败。");
+    if (timedOut) throw new ConversionError(`${label} 转换超时。`);
+    if (code !== 0) throw new ConversionError(details.trim() || `${label} 转换失败。`);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function runPandoc(args: string[], directory: string) {
+  return runConverter([executable!, "--sandbox", ...args], directory, "Pandoc");
 }
 
 function imageMime(bytes: Uint8Array) {
@@ -46,9 +57,12 @@ function imageMime(bytes: Uint8Array) {
   throw new ConversionError("插图仅支持 PNG、JPEG 和 GIF。");
 }
 
-function embedImages(node: unknown, resolveImage: (name: string) => string | undefined, missing: Set<string>) {
+function embedImages(
+  node: unknown, resolveImage: (name: string) => string | undefined, missing: Set<string>,
+  replaceMissingWithCaption = false,
+) {
   if (Array.isArray(node)) {
-    for (const item of node) embedImages(item, resolveImage, missing);
+    for (const item of node) embedImages(item, resolveImage, missing, replaceMissingWithCaption);
     return;
   }
   if (!node || typeof node !== "object") return;
@@ -66,10 +80,16 @@ function embedImages(node: unknown, resolveImage: (name: string) => string | und
       path = path.split("/").filter((part) => part !== ".").join("/");
       const image = resolveImage(path);
       if (image) target[0] = image;
-      else missing.add(path);
+      else {
+        missing.add(path);
+        if (replaceMissingWithCaption) {
+          element.t = "Span";
+          element.c = [["", [], []], element.c![1]];
+        }
+      }
     }
   }
-  for (const value of Object.values(node)) embedImages(value, resolveImage, missing);
+  for (const value of Object.values(node)) embedImages(value, resolveImage, missing, replaceMissingWithCaption);
 }
 
 async function exportedMedia(directory: string, prefix = ""): Promise<string[]> {
@@ -123,6 +143,9 @@ export default {
     if (!executable || !await Bun.file(executable).exists()) {
       return new Response("找不到 Pandoc，请参考 README 的环境说明。", { status: 503 });
     }
+    if (target === "pdf" && !await Bun.file(typst).exists()) {
+      return new Response("找不到 PDF 排版引擎 Typst。Mac 开发环境可按 README 安装，Linux 参赛包已随包提供。", { status: 503 });
+    }
 
     let directory: string | undefined;
     try {
@@ -153,8 +176,14 @@ export default {
           aliases.set(key, aliases.has(key) ? null : data);
         }
         const astPath = join(workspace, "document.json");
-        await runPandoc(["--from", "markdown", "--to", "json", "-o", astPath, ...inputs], workspace);
+        const reader = target === "pdf" ? "markdown-raw_attribute" : "markdown";
+        await runPandoc(["--from", reader, "--to", "json", "-o", astPath, ...inputs], workspace);
         const ast = await Bun.file(astPath).json();
+        if (target === "pdf") {
+          // Keep document metadata, excluding Typst template overrides and code insertion fields.
+          const documentFields = new Set(["title", "subtitle", "author", "date", "abstract"]);
+          ast.meta = Object.fromEntries(Object.entries(ast.meta).filter(([key]) => documentFields.has(key)));
+        }
         const missing = new Set<string>();
         embedImages(ast, (path) => {
           const exactPath = images.get(path.normalize("NFC"));
@@ -163,7 +192,7 @@ export default {
           const key = imageKey(name);
           if (aliases.get(key) === null) throw new ConversionError(`插图名称可能指向多个文件：${name}。请只选择需要的那一张。`);
           return images.get(name.normalize("NFC")) ?? aliases.get(key) ?? undefined;
-        }, missing);
+        }, missing, target === "pdf" && allowMissingImages);
         missingImageCount = missing.size;
         if (missingImageCount && !allowMissingImages) {
           const paths = [...missing];
@@ -173,7 +202,7 @@ export default {
           }
           throw new ConversionError(message);
         }
-        if (imageFiles.length) {
+        if (imageFiles.length || target === "pdf") {
           await Bun.write(astPath, JSON.stringify(ast));
           from = "json";
           sources = [astPath];
@@ -190,7 +219,21 @@ export default {
       const pageTitle = target === "html" ? ["--metadata", `pagetitle=${files[0].name.replace(/\.[^.]+$/, "")}`] : [];
       const writer = extractsMedia ? "gfm" : target === "markdown-preview" ? "html" : target;
       const mediaOptions = extractsMedia ? ["--extract-media=."] : [];
-      await runPandoc(["--from", from, "--to", writer, ...format.options, ...pageTitle, ...mediaOptions, "-o", output, ...sources], outputDirectory);
+      if (target === "pdf") {
+        const fonts = join(pdfVendor, "fonts");
+        const bundledFonts = existsSync(fonts);
+        const font = bundledFonts ? "Noto Sans CJK SC" : "PingFang SC";
+        const typesetSource = join(workspace, "document.typ");
+        await runPandoc([
+          "--from", from, "--to", "typst", "--standalone", "--extract-media=.",
+          "--variable", "papersize=a4", "--variable", `mainfont=${font}`,
+          "-o", typesetSource, ...sources,
+        ], workspace);
+        const fontOptions = bundledFonts ? ["--ignore-system-fonts", "--font-path", fonts] : [];
+        await runConverter([typst, "compile", "--root", workspace, ...fontOptions, typesetSource, output], workspace, "PDF");
+      } else {
+        await runPandoc(["--from", from, "--to", writer, ...format.options, ...pageTitle, ...mediaOptions, "-o", output, ...sources], outputDirectory);
+      }
 
       const media = extractsMedia ? await exportedMedia(outputDirectory) : [];
       let data: ArrayBuffer = await Bun.file(output).arrayBuffer();
