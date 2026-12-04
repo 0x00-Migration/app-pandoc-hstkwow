@@ -89,3 +89,7 @@ bash scripts/build-release.sh
 ```
 
 参赛包位于 `.acde/`。构建脚本校验 Pandoc、Typst 发布归档和中文字体的 SHA-256，由 `backend.files` 将 Linux x86_64 二进制、中文字体、许可证一起打包。也可把已下载的官方归档路径传给构建脚本。推送到赛事仓库后，GitHub Actions 会在 Linux 上用包里的 Pandoc 验证四项核心转换和 PDF 导出，并上传参赛包。
+
+## 许可证
+
+本仓库原创的 Dopame 移植代码采用 [MIT 许可证](LICENSE)。随包分发的 Pandoc、Typst 和中文字体各自适用随附的上游许可证。
